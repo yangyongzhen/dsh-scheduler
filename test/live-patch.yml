@@ -1,0 +1,17 @@
+# live test overlay
+- id: scheduler
+  config:
+    enabled: true
+    jobs:
+      - id: live-once
+        at: '2026-08-15T02:20:24.475Z'
+        task:
+          type: webhook
+          url: http://127.0.0.1:9998/hook
+          payload: { kind: 'once' }
+      - id: live-tick
+        cron: '*/1 * * * * *'
+        task:
+          type: webhook
+          url: http://127.0.0.1:9998/hook
+          payload: { kind: 'cron' }

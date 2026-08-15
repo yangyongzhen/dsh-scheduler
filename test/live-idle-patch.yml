@@ -1,0 +1,10 @@
+# cron-not-due test overlay
+- id: scheduler
+  config:
+    enabled: true
+    jobs:
+      - id: never-due
+        cron: '* * * * *'
+        task:
+          type: webhook
+          url: http://127.0.0.1:9998/hook

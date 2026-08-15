@@ -1,0 +1,39 @@
+# dsh-scheduler bundle patch: cron / one-shot scheduled tasks.
+#
+# Config-driven scheduled jobs for any base profile (web / headless / tui).
+# Each job runs a shell command or POSTs a webhook when its cron expression
+# matches (or its one-shot timestamp arrives); command results may be
+# delivered to a notification channel.
+#
+# Configuration (via the profile's cordis.patch.yml or --patch overlays):
+#   - id: scheduler
+#     config:
+#       enabled: true
+#       tickMs: 1000
+#       jobs:
+#         - id: daily-report
+#           cron: '0 9 * * *'            # 5/6-field cron; optional seconds field
+#           timezone: 'Asia/Shanghai'    # optional IANA zone
+#           task:
+#             type: command
+#             command: 'your-script.sh'
+#             cwd: '.'                   # optional working directory
+#             channel:                   # optional result delivery
+#               type: serverchan         # serverchan | dingtalk | feishu | generic
+#               url: 'https://sctapi.ftqq.com/<SENDKEY>.send'
+#         - id: heartbeat
+#           cron: '*/5 * * * *'
+#           task:
+#             type: webhook
+#             url: 'https://example.com/hook'
+#             payload: { text: 'dsh alive' }
+#         - id: one-shot
+#           at: '2026-08-16T09:00:00+08:00'   # fires exactly once
+#           task:
+#             type: webhook
+#             url: 'https://example.com/hook'
+
+- insert:
+    - id: scheduler
+      name: 'dsh-scheduler'
+      inject: [tools]
