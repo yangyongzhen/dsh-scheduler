@@ -15,6 +15,7 @@
 import { type CronFields } from './cron.js';
 import { type Deliverer, type NotifyChannel } from './deliver.js';
 import type { CommandRunner } from './exec.js';
+import { type AgentRunner, type ReviewConfig } from './review.js';
 /** A scheduled task definition (from plugin config). */
 export type TaskSpec = {
     type: 'webhook';
@@ -25,6 +26,7 @@ export type TaskSpec = {
     command: string;
     cwd?: string;
     channel?: NotifyChannel;
+    review?: ReviewConfig;
 };
 /** One job definition as configured. */
 export interface JobSpec {
@@ -75,6 +77,8 @@ export interface SchedulerOptions {
     deliver: Deliverer;
     /** Run a shell command (injected runner, see exec.ts). */
     runCommand: CommandRunner;
+    /** Run a headless agent session (injected, see index.ts). Required for review mode 'agent'. */
+    runAgent?: AgentRunner;
     /** Optional logger for lifecycle/run events. */
     log?: (message: string) => void;
     /** Tick granularity in ms (default 1000). */

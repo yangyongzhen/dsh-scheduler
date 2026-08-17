@@ -5,30 +5,77 @@
 # matches (or its one-shot timestamp arrives); command results may be
 # delivered to a notification channel.
 #
+# NEW: LLM/Agent review mode — after command execution, send output to an
+# LLM API or a full DSH agent for analysis. The reviewer decides whether
+# the output warrants notifying the user.
+#
 # Configuration (via the profile's cordis.patch.yml or --patch overlays):
 #   - id: scheduler
 #     config:
 #       enabled: true
 #       tickMs: 1000
 #       jobs:
-#         - id: daily-report
-#           cron: '0 9 * * *'            # 5/6-field cron; optional seconds field
-#           timezone: 'Asia/Shanghai'    # optional IANA zone
+#         # Example 1: Agent review (recommended)
+#         - id: health-check
+#           cron: '*/30 * * * *'
+#           timezone: 'Asia/Shanghai'
 #           task:
 #             type: command
-#             command: 'your-script.sh'
-#             cwd: '.'                   # optional working directory
-#             channel:                   # optional result delivery
-#               type: serverchan         # serverchan | dingtalk | feishu | generic
+#             command: 'bash check-service.sh'
+#             review:
+#               mode: 'agent'           # Full DSH agent with tools/memory
+#               profile: 'headless'     # DSH profile to use
+#               notifyWhen: 'keyword'
+#               notifyKeywords: ['NOTIFY', 'ERROR', 'FAILED']
+#               prompt: |
+#                 分析以下脚本输出，判断服务是否正常。
+#                 异常回复 "NOTIFY: <原因>"，正常回复 "OK: <原因>"
+#                 退出码: {{exitCode}}
+#                 输出: {{output}}
+#             channel:
+#               type: serverchan
 #               url: 'https://sctapi.ftqq.com/<SENDKEY>.send'
+#
+#         # Example 2: LLM direct review (lightweight)
+#         - id: quick-check
+#           cron: '*/10 * * * *'
+#           task:
+#             type: command
+#             command: 'curl -s http://localhost:8080/health'
+#             review:
+#               mode: 'llm'
+#               endpoint: 'https://api.deepseek.com/v1/chat/completions'
+#               apiKey: 'sk-your-api-key'
+#               model: 'deepseek-chat'
+#               prompt: '检查: {{output}} (退出码: {{exitCode}})。异常NOTIFY，正常OK。'
+#               notifyWhen: 'keyword'
+#               notifyKeywords: ['NOTIFY']
+#             channel:
+#               type: generic
+#               url: 'https://your-webhook.example.com/notify'
+#
+#         # Example 3: Basic command (no review, unconditional)
+#         - id: daily-report
+#           cron: '0 9 * * *'
+#           timezone: 'Asia/Shanghai'
+#           task:
+#             type: command
+#             command: 'bash report.sh'
+#             channel:
+#               type: serverchan
+#               url: 'https://sctapi.ftqq.com/<SENDKEY>.send'
+#
+#         # Example 4: Webhook (no command)
 #         - id: heartbeat
 #           cron: '*/5 * * * *'
 #           task:
 #             type: webhook
 #             url: 'https://example.com/hook'
 #             payload: { text: 'dsh alive' }
+#
+#         # Example 5: One-shot
 #         - id: one-shot
-#           at: '2026-08-16T09:00:00+08:00'   # fires exactly once
+#           at: '2026-08-16T09:00:00+08:00'
 #           task:
 #             type: webhook
 #             url: 'https://example.com/hook'

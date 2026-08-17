@@ -1,7 +1,7 @@
 {
   "name": "dsh-scheduler",
-  "version": "0.1.0",
-  "description": "Cron / one-shot scheduled tasks for DeepSeek Harness: run shell commands or fire webhooks on a schedule, with optional ServerChan / DingTalk / Feishu delivery of results.",
+  "version": "0.2.0",
+  "description": "Cron / one-shot scheduled tasks for DeepSeek Harness: run shell commands or fire webhooks on a schedule, with LLM-powered intelligent review (only notify when AI detects issues) and optional ServerChan / DingTalk / Feishu delivery.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -31,6 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.0",
+    "tsx": "^4.23.12",
     "typescript": "^6.0.3"
   },
   "dsh": {
