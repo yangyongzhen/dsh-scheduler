@@ -15,11 +15,12 @@
 import { nextCronMatch, parseCron, zoneOffsetMs, type CronFields } from './cron.js';
 import { postJson, type Deliverer, type NotifyChannel } from './deliver.js';
 import type { CommandRunner } from './exec.js';
+import { reviewOutput, type AgentRunner, type ReviewConfig, type ReviewResult } from './review.js';
 
 /** A scheduled task definition (from plugin config). */
 export type TaskSpec =
 	| { type: 'webhook'; url: string; payload?: Record<string, unknown> }
-	| { type: 'command'; command: string; cwd?: string; channel?: NotifyChannel };
+	| { type: 'command'; command: string; cwd?: string; channel?: NotifyChannel; review?: ReviewConfig };
 
 /** One job definition as configured. */
 export interface JobSpec {
@@ -73,6 +74,8 @@ export interface SchedulerOptions {
 	deliver: Deliverer;
 	/** Run a shell command (injected runner, see exec.ts). */
 	runCommand: CommandRunner;
+	/** Run a headless agent session (injected, see index.ts). Required for review mode 'agent'. */
+	runAgent?: AgentRunner;
 	/** Optional logger for lifecycle/run events. */
 	log?: (message: string) => void;
 	/** Tick granularity in ms (default 1000). */
@@ -233,6 +236,59 @@ export class SchedulerEngine {
 		// command task
 		const res = await this.opts.runCommand(task.command, task.cwd);
 		const output = res.stdout !== '' ? res.stdout : '(无输出)';
+		const stderr = res.stderr ?? '';
+
+		// Review step: if review is configured, analyze output before deciding to notify
+		const reviewConfig = task.review;
+		if (reviewConfig && (reviewConfig.mode === 'llm' || reviewConfig.mode === 'agent')) {
+			const label = `[dsh-scheduler] ${s.id}`;
+			const isAgentMode = reviewConfig.mode === 'agent';
+			const modeLabel = isAgentMode ? 'Agent 审查' : 'LLM 审查';
+			this.opts.log?.(`${label} 开始${modeLabel}...`);
+			let reviewResult: ReviewResult;
+			try {
+				reviewResult = await reviewOutput(
+					reviewConfig,
+					output,
+					stderr,
+					res.code,
+					s.id,
+					this.opts.runAgent
+				);
+			} catch (cause) {
+				reviewResult = {
+					shouldNotify: true,
+					verdict: `(review error: ${cause instanceof Error ? cause.message : String(cause)})`,
+					reason: 'Review call failed, defaulting to notify'
+				};
+			}
+			this.opts.log?.(`${label} 审查结果: ${reviewResult.shouldNotify ? '需要通知' : '无需通知'} — ${reviewResult.reason.slice(0, 100)}`);
+
+			// Decision logic for notification:
+			// - If agent already sent a notification (agentNotified=true), skip fallback channel
+			// - If review says to notify AND channel is configured, use fallback channel
+			// - For agent mode, channel is optional (agent handles notification itself)
+			const agentAlreadyNotified = isAgentMode && reviewResult.agentNotified === true;
+			if (reviewResult.shouldNotify && !agentAlreadyNotified && task.channel !== undefined) {
+				try {
+					const reviewFooter = `\n\n---\n📋 ${modeLabel}: ${reviewResult.verdict.slice(0, 500)}`;
+					await this.opts.deliver(task.channel, {
+						title: `[dsh-scheduler] ${s.id}`,
+						content: clip(`${res.stderr !== '' ? `stderr:\n${res.stderr}\n\n` : ''}${output}${reviewFooter}`, 4000)
+					});
+				} catch (cause) {
+					return `${output}\n\n（通知投递失败：${cause instanceof Error ? cause.message : String(cause)}）`;
+				}
+			} else if (isAgentMode && agentAlreadyNotified) {
+				this.opts.log?.(`${label} Agent 已自行通知用户，跳过 fallback channel`);
+			}
+
+			// Return structured result with review info
+			const reviewTag = reviewResult.shouldNotify ? '[通知]' : '[静默]';
+			return `${reviewTag} ${output}\n\n审查结论: ${reviewResult.reason.slice(0, 500)}`;
+		}
+
+		// Original behavior: no review, deliver unconditionally if channel configured
 		if (task.channel !== undefined) {
 			try {
 				await this.opts.deliver(task.channel, {
